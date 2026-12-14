@@ -1,0 +1,15 @@
+[Unit]
+Description=archwarden real-time protection
+Documentation=https://github.com/OWNER/archwarden
+
+[Service]
+ExecStart=/usr/bin/archwardend /
+Restart=on-failure
+CapabilityBoundingSet=CAP_SYS_ADMIN CAP_DAC_READ_SEARCH CAP_DAC_OVERRIDE
+NoNewPrivileges=yes
+ProtectHome=read-only
+PrivateNetwork=yes
+StateDirectory=archwarden
+
+[Install]
+WantedBy=multi-user.target

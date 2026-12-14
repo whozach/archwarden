@@ -1,0 +1,1 @@
+# Byte-pattern signatures: <Signature.Name>  <hex bytes, at least 8>

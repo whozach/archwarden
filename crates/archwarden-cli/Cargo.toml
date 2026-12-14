@@ -1,0 +1,17 @@
+[package]
+name = "archwarden-cli"
+description = "Command-line scanner for archwarden"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "archwarden"
+path = "src/main.rs"
+
+[dependencies]
+archwarden-core = { path = "../archwarden-core" }
+anyhow.workspace = true
+clap.workspace = true
+serde_json.workspace = true
+

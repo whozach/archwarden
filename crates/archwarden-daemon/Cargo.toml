@@ -1,0 +1,16 @@
+[package]
+name = "archwarden-daemon"
+description = "Real-time (on-access) protection daemon for archwarden"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "archwardend"
+path = "src/main.rs"
+
+[dependencies]
+archwarden-core = { path = "../archwarden-core" }
+anyhow.workspace = true
+clap.workspace = true
+libc.workspace = true

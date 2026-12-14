@@ -1,0 +1,13 @@
+# Scan executables and libraries installed or upgraded by pacman.
+[Trigger]
+Type = Path
+Operation = Install
+Operation = Upgrade
+Target = usr/bin/*
+Target = usr/lib/*
+
+[Action]
+Description = Scanning installed files with archwarden...
+When = PostTransaction
+Exec = /usr/bin/archwarden scan --stdin-paths --root /
+NeedsTargets

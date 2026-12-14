@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "archwarden-tools"
+version = "0.1.0"
+description = "Signature database tooling for archwarden"
+license = "GPL-3.0-or-later"
+requires-python = ">=3.11"
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[project.scripts]
+archwarden-sigtool = "archwarden_tools.sigtool:main"
+
+[tool.setuptools]
+packages = ["archwarden_tools"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
