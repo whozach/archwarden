@@ -10,6 +10,8 @@ depends=('gcc-libs')
 makedepends=('cargo' 'git')
 provides=('archwarden')
 conflicts=('archwarden')
+# makepkg's LTO CFLAGS make the C objects in aws-lc-sys unlinkable from Rust.
+options=('!lto')
 source=("$pkgname::git+$url.git")
 sha256sums=('SKIP')
 
