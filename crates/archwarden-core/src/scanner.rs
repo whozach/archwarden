@@ -9,6 +9,7 @@ use sha2::{Digest, Sha256};
 use walkdir::WalkDir;
 
 use crate::signatures::SignatureDb;
+use crate::yara::YaraRules;
 
 /// Files larger than this are matched by hash only, not searched for patterns.
 pub const DEFAULT_MAX_PATTERN_SCAN_SIZE: u64 = 64 * 1024 * 1024;
@@ -35,6 +36,7 @@ pub struct ScanSummary {
 
 pub struct Scanner {
     db: SignatureDb,
+    yara: Option<YaraRules>,
     max_pattern_scan_size: u64,
 }
 
@@ -42,6 +44,7 @@ impl Scanner {
     pub fn new(db: SignatureDb) -> Self {
         Self {
             db,
+            yara: None,
             max_pattern_scan_size: DEFAULT_MAX_PATTERN_SCAN_SIZE,
         }
     }
@@ -55,16 +58,32 @@ impl Scanner {
         &self.db
     }
 
-    pub fn scan_bytes(&self, data: &[u8]) -> Verdict {
+    /// Also match files against these YARA rules.
+    pub fn with_yara(mut self, rules: YaraRules) -> Self {
+        self.yara = Some(rules);
+        self
+    }
+
+    pub fn yara_rule_count(&self) -> usize {
+        self.yara.as_ref().map_or(0, YaraRules::rule_count)
+    }
+
+    /// Scan a buffer: hash signatures first, then byte patterns, then YARA.
+    pub fn scan_bytes(&self, data: &[u8]) -> io::Result<Verdict> {
         let digest: [u8; 32] = Sha256::digest(data).into();
-        match self
+        if let Some(name) = self
             .db
             .match_hash(&digest)
             .or_else(|| self.db.match_patterns(data))
         {
-            Some(name) => infected(name, &digest),
-            None => Verdict::Clean,
+            return Ok(infected(name, &digest));
         }
+        if let Some(yara) = &self.yara {
+            if let Some(rule) = yara.match_data(data).map_err(io::Error::other)? {
+                return Ok(infected(&format!("YARA.{rule}"), &digest));
+            }
+        }
+        Ok(Verdict::Clean)
     }
 
     /// Scan an already-open file from its current position.
@@ -72,7 +91,7 @@ impl Scanner {
         if file.metadata()?.len() <= self.max_pattern_scan_size {
             let mut data = Vec::new();
             file.read_to_end(&mut data)?;
-            return Ok(self.scan_bytes(&data));
+            return self.scan_bytes(&data);
         }
         // Large file: stream it through the hasher without buffering it.
         let mut hasher = Sha256::new();
@@ -129,7 +148,7 @@ fn infected(name: &str, digest: &[u8; 32]) -> Verdict {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// The standard EICAR antivirus test file: a harmless string every scanner
@@ -152,10 +171,25 @@ mod tests {
     fn detects_eicar_and_passes_clean_data() {
         let s = scanner();
         assert!(matches!(
-            s.scan_bytes(&eicar()),
+            s.scan_bytes(&eicar()).unwrap(),
             Verdict::Infected { signature, .. } if signature == "EICAR.Test.File"
         ));
-        assert_eq!(s.scan_bytes(b"hello world"), Verdict::Clean);
+        assert_eq!(s.scan_bytes(b"hello world").unwrap(), Verdict::Clean);
+    }
+
+    #[test]
+    fn yara_matches_are_reported_with_a_prefix() {
+        let rules = YaraRules::from_source(
+            r#"rule Demo_Rule { strings: $a = "archwarden-yara-demo" condition: $a }"#,
+        )
+        .unwrap();
+        let s = Scanner::new(SignatureDb::default()).with_yara(rules);
+        assert_eq!(s.yara_rule_count(), 1);
+        assert!(matches!(
+            s.scan_bytes(b"xx archwarden-yara-demo xx").unwrap(),
+            Verdict::Infected { signature, .. } if signature == "YARA.Demo_Rule"
+        ));
+        assert_eq!(s.scan_bytes(b"nothing here").unwrap(), Verdict::Clean);
     }
 
     #[test]

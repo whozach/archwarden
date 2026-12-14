@@ -33,6 +33,7 @@ package() {
   install -Dm755 target/release/archwarden "$pkgdir/usr/bin/archwarden"
   install -Dm755 target/release/archwardend "$pkgdir/usr/bin/archwardend"
   install -Dm644 signatures/signatures.json "$pkgdir/usr/share/archwarden/signatures.json"
+  install -Dm644 -t "$pkgdir/usr/share/archwarden/rules" rules/*.yar
   install -Dm644 packaging/archwardend.service "$pkgdir/usr/lib/systemd/system/archwardend.service"
   install -Dm644 packaging/archwarden.hook "$pkgdir/usr/share/libalpm/hooks/archwarden.hook"
 }

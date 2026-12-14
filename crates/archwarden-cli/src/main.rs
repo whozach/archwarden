@@ -7,9 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use anyhow::{Context, Result};
-use archwarden_core::{
-    Quarantine, ScanSummary, Scanner, SignatureDb, Verdict, DEFAULT_DB_PATH, DEFAULT_QUARANTINE_DIR,
-};
+use archwarden_core::{Quarantine, ScanSummary, Verdict, DEFAULT_DB_PATH, DEFAULT_QUARANTINE_DIR};
 use clap::{Parser, Subcommand};
 use serde_json::json;
 
@@ -36,6 +34,9 @@ enum Command {
         /// Signature database.
         #[arg(long, env = "ARCHWARDEN_DB", default_value = DEFAULT_DB_PATH)]
         db: PathBuf,
+        /// YARA rules file or directory [default: /usr/share/archwarden/rules if present].
+        #[arg(long, env = "ARCHWARDEN_RULES")]
+        rules: Option<PathBuf>,
         /// Also read newline-separated paths from stdin (used by the pacman hook).
         #[arg(long)]
         stdin_paths: bool,
@@ -85,6 +86,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
         Command::Scan {
             mut paths,
             db,
+            rules,
             stdin_paths,
             root,
             quarantine: do_quarantine,
@@ -96,8 +98,8 @@ fn run(cli: Cli) -> Result<ExitCode> {
                 }
             }
             anyhow::ensure!(!paths.is_empty(), "no paths to scan");
-            let db = SignatureDb::load(&db).with_context(|| format!("loading {}", db.display()))?;
-            let scanner = Scanner::new(db);
+            let scanner = archwarden_core::load_scanner(&db, rules.as_deref())
+                .map_err(|e| anyhow::anyhow!("loading signatures: {e}"))?;
             let quarantine = do_quarantine.then_some(&quarantine);
 
             let mut total = ScanSummary::default();

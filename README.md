@@ -9,14 +9,16 @@ An open-source antivirus for Arch Linux. Early development (v0.1).
 
 | Feature | Status |
 |---|---|
-| On-demand scanning (`archwarden scan`) | SHA-256 hash and byte-pattern signatures |
-| Real-time protection (`archwardend`) | fanotify: blocks execution of known-bad files, scans files after they are written |
+| On-demand scanning (`archwarden scan`) | SHA-256 hash signatures, byte patterns and YARA rules |
+| Real-time protection (`archwardend`) | fanotify: blocks execution of known-bad files, scans files after they are written; unchanged clean files are cached |
 | Quarantine | Isolate, list and restore detected files |
 | Pacman integration | Hook that scans files installed or upgraded by pacman |
 | Signature tooling | Python `archwarden-sigtool` compiles source lists into the database |
 
-The bundled database contains only the [EICAR test file](https://www.eicar.org/download-anti-malware-testfile/),
-so this is not yet useful protection. See the roadmap.
+The bundled signatures are only the [EICAR test file](https://www.eicar.org/download-anti-malware-testfile/)
+and one YARA rule for reverse-shell scripts, so this is not yet useful
+protection on its own. Point `--rules` at your own YARA rule set, and see the
+roadmap.
 
 ## Layout
 
@@ -26,6 +28,7 @@ crates/archwarden-cli      `archwarden` command
 crates/archwarden-daemon   `archwardend` real-time daemon
 tools/                     Python signature tooling (`archwarden-sigtool`)
 signatures/                signature sources and the compiled database
+rules/                     bundled YARA rules
 packaging/                 PKGBUILD, pacman hook, systemd unit
 ```
 
@@ -43,7 +46,7 @@ pytest tools
 
 ```sh
 # Scan a directory (exit status: 0 clean, 1 detection, 2 error)
-archwarden scan --db signatures/signatures.json ~/Downloads
+archwarden scan --db signatures/signatures.json --rules rules ~/Downloads
 
 # Quarantine what is found, with machine-readable output
 sudo archwarden scan --quarantine --json /srv
@@ -53,11 +56,12 @@ sudo archwarden quarantine list
 sudo archwarden quarantine restore <id>
 
 # Real-time protection for the root mount (needs CAP_SYS_ADMIN)
-sudo archwardend --db signatures/signatures.json /
+sudo archwardend --db signatures/signatures.json --rules rules /
 ```
 
-`ARCHWARDEN_DB` and `ARCHWARDEN_QUARANTINE` override the default database
-(`/usr/share/archwarden/signatures.json`) and quarantine directory
+`ARCHWARDEN_DB`, `ARCHWARDEN_RULES` and `ARCHWARDEN_QUARANTINE` override the
+default database (`/usr/share/archwarden/signatures.json`), YARA rules
+directory (`/usr/share/archwarden/rules`) and quarantine directory
 (`/var/lib/archwarden/quarantine`).
 
 ## Adding signatures
@@ -70,13 +74,18 @@ archwarden-sigtool build --hashes signatures/hashes.txt \
     --patterns signatures/patterns.txt -o signatures/signatures.json
 ```
 
+YARA rules go in `rules/` as `.yar` files. Detections are reported as
+`YARA.<rule name>`. Every rule needs a test showing what it matches and, to
+keep false positives down, what it must not match (see
+`crates/archwarden-core/src/yara.rs`).
+
 ## Roadmap
 
-- YARA rule support (via `yara-x`) and import of ClamAV / MalwareBazaar hash feeds
+- Import of ClamAV / MalwareBazaar hash feeds and community YARA rule sets
 - Signed signature updates (`archwarden update`)
 - Archive and compressed-file unpacking
 - AUR `PKGBUILD` and install-script heuristics
-- Verdict cache and exclusions for the real-time daemon
+- Path exclusions and signature reload for the real-time daemon
 - Heuristic and behavioral detection
 
 ## License

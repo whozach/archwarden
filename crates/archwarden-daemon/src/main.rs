@@ -8,18 +8,18 @@
 //! Requires CAP_SYS_ADMIN. If a scan fails, access is allowed (fail-open) so a
 //! scanner fault cannot lock up the system.
 
+use std::collections::HashSet;
 use std::ffi::CString;
 use std::fs::{self, File};
 use std::io;
 use std::mem::size_of;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Context, Result};
-use archwarden_core::{
-    Quarantine, Scanner, SignatureDb, Verdict, DEFAULT_DB_PATH, DEFAULT_QUARANTINE_DIR,
-};
+use archwarden_core::{Quarantine, Scanner, Verdict, DEFAULT_DB_PATH, DEFAULT_QUARANTINE_DIR};
 use clap::Parser;
 use libc::{fanotify_event_metadata, fanotify_response};
 
@@ -36,6 +36,9 @@ struct Args {
     /// Signature database.
     #[arg(long, env = "ARCHWARDEN_DB", default_value = DEFAULT_DB_PATH)]
     db: PathBuf,
+    /// YARA rules file or directory [default: /usr/share/archwarden/rules if present].
+    #[arg(long, env = "ARCHWARDEN_RULES")]
+    rules: Option<PathBuf>,
     /// Quarantine files detected after being written.
     #[arg(long)]
     quarantine: bool,
@@ -46,14 +49,15 @@ struct Args {
 
 fn main() -> Result<()> {
     let args = Args::parse();
-    let db =
-        SignatureDb::load(&args.db).with_context(|| format!("loading {}", args.db.display()))?;
+    let scanner = archwarden_core::load_scanner(&args.db, args.rules.as_deref())
+        .map_err(|e| anyhow::anyhow!("loading signatures: {e}"))?;
     eprintln!(
-        "archwardend: loaded {} hash and {} pattern signatures",
-        db.hash_count(),
-        db.pattern_count()
+        "archwardend: loaded {} hash, {} pattern and {} YARA signatures",
+        scanner.db().hash_count(),
+        scanner.db().pattern_count(),
+        scanner.yara_rule_count()
     );
-    let scanner = Scanner::new(db);
+    let mut cache = CleanCache::default();
     let quarantine = args
         .quarantine
         .then(|| Quarantine::new(&args.quarantine_dir));
@@ -96,7 +100,15 @@ fn main() -> Result<()> {
             if event.fd >= 0 {
                 // SAFETY: the kernel handed us this descriptor; we own it.
                 let file = File::from(unsafe { OwnedFd::from_raw_fd(event.fd) });
-                handle_event(&fan, &scanner, quarantine.as_ref(), own_pid, &event, file);
+                handle_event(
+                    &fan,
+                    &scanner,
+                    &mut cache,
+                    quarantine.as_ref(),
+                    own_pid,
+                    &event,
+                    file,
+                );
             }
         }
     }
@@ -105,6 +117,7 @@ fn main() -> Result<()> {
 fn handle_event(
     fan: &OwnedFd,
     scanner: &Scanner,
+    cache: &mut CleanCache,
     quarantine: Option<&Quarantine>,
     own_pid: i32,
     event: &fanotify_event_metadata,
@@ -113,11 +126,16 @@ fn handle_event(
     let is_perm = event.mask & libc::FAN_OPEN_EXEC_PERM != 0;
     let mut allow = true;
     // Never scan our own activity (e.g. quarantining a file).
-    if event.pid != own_pid {
+    let key = CacheKey::of(&file);
+    if event.pid != own_pid && !key.is_some_and(|k| cache.contains(&k)) {
         let path = fs::read_link(format!("/proc/self/fd/{}", file.as_raw_fd()))
             .unwrap_or_else(|_| PathBuf::from("<unknown>"));
         match scanner.scan_open_file(&mut file) {
-            Ok(Verdict::Clean) => {}
+            Ok(Verdict::Clean) => {
+                if let Some(k) = key {
+                    cache.insert(k);
+                }
+            }
             Ok(Verdict::Infected { signature, sha256 }) => {
                 if is_perm {
                     allow = false;
@@ -165,6 +183,49 @@ fn handle_event(
                 io::Error::last_os_error()
             );
         }
+    }
+}
+
+/// Identifies one version of a file's contents. Any write or metadata change
+/// updates ctime, which (unlike mtime) cannot be set back by a process.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct CacheKey {
+    dev: u64,
+    ino: u64,
+    size: u64,
+    ctime: (i64, i64),
+}
+
+impl CacheKey {
+    fn of(file: &File) -> Option<Self> {
+        let m = file.metadata().ok()?;
+        Some(Self {
+            dev: m.dev(),
+            ino: m.ino(),
+            size: m.size(),
+            ctime: (m.ctime(), m.ctime_nsec()),
+        })
+    }
+}
+
+/// Files already scanned and found clean, so repeated executions of the same
+/// unchanged binary are not rescanned. Lives only as long as the loaded
+/// signatures, since the daemon must be restarted to pick up new ones.
+#[derive(Default)]
+struct CleanCache(HashSet<CacheKey>);
+
+impl CleanCache {
+    const MAX_ENTRIES: usize = 100_000;
+
+    fn contains(&self, key: &CacheKey) -> bool {
+        self.0.contains(key)
+    }
+
+    fn insert(&mut self, key: CacheKey) {
+        if self.0.len() >= Self::MAX_ENTRIES {
+            self.0.clear();
+        }
+        self.0.insert(key);
     }
 }
 
