@@ -4,6 +4,7 @@ description = "Command-line scanner for archwarden"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 
 [[bin]]
 name = "archwarden"

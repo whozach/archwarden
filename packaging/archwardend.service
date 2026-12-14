@@ -1,6 +1,6 @@
 [Unit]
 Description=archwarden real-time protection
-Documentation=https://github.com/OWNER/archwarden
+Documentation=https://github.com/whozach/archwarden
 
 [Service]
 ExecStart=/usr/bin/archwardend /

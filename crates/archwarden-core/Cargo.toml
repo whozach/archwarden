@@ -4,6 +4,7 @@ description = "Scan engine, signature database, and quarantine for archwarden"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 
 [dependencies]
 hex.workspace = true

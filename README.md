@@ -2,8 +2,8 @@
 
 An open-source antivirus for Arch Linux. Early development (v0.1).
 
-> `archwarden` is a working name. `OWNER` in URLs is a placeholder until the
-> project has a home on GitHub.
+> archwarden is an independent project. It is not affiliated with or endorsed
+> by Arch Linux.
 
 ## What works today
 
