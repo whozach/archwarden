@@ -140,6 +140,13 @@ impl Scanner {
     }
 }
 
+/// SHA-256 of a file's contents, as lowercase hex.
+pub fn sha256_file(path: &Path) -> io::Result<String> {
+    let mut hasher = Sha256::new();
+    io::copy(&mut File::open(path)?, &mut hasher)?;
+    Ok(hex::encode(hasher.finalize()))
+}
+
 fn infected(name: &str, digest: &[u8; 32]) -> Verdict {
     Verdict::Infected {
         signature: name.to_owned(),

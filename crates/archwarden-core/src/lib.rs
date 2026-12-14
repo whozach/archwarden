@@ -6,7 +6,7 @@ pub mod signatures;
 pub mod yara;
 
 pub use quarantine::{Quarantine, QuarantineEntry};
-pub use scanner::{ScanSummary, Scanner, Verdict};
+pub use scanner::{sha256_file, ScanSummary, Scanner, Verdict};
 pub use signatures::{SignatureDb, SignatureError};
 pub use yara::{YaraError, YaraRules};
 

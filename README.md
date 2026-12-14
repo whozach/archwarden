@@ -12,6 +12,7 @@ An open-source antivirus for Arch Linux. Early development (v0.1).
 | On-demand scanning (`archwarden scan`) | SHA-256 hash signatures, byte patterns and YARA rules |
 | Real-time protection (`archwardend`) | fanotify: blocks execution of known-bad files, scans files after they are written; unchanged clean files are cached |
 | Quarantine | Isolate, list and restore detected files |
+| VirusTotal second opinion | `archwarden lookup` and `scan --virustotal` look up hashes; files are never uploaded |
 | Pacman integration | Hook that scans files installed or upgraded by pacman |
 | Signature tooling | Python `archwarden-sigtool` compiles source lists into the database |
 
@@ -55,6 +56,11 @@ sudo archwarden scan --quarantine --json /srv
 sudo archwarden quarantine list
 sudo archwarden quarantine restore <id>
 
+# Second opinion from VirusTotal (free API key from virustotal.com)
+export VIRUSTOTAL_API_KEY=...
+archwarden lookup ~/Downloads/installer.run
+archwarden scan --virustotal ~/Downloads     # annotates each detection
+
 # Real-time protection for the root mount (needs CAP_SYS_ADMIN)
 sudo archwardend --db signatures/signatures.json --rules rules /
 ```
@@ -63,6 +69,14 @@ sudo archwardend --db signatures/signatures.json --rules rules /
 default database (`/usr/share/archwarden/signatures.json`), YARA rules
 directory (`/usr/share/archwarden/rules`) and quarantine directory
 (`/var/lib/archwarden/quarantine`).
+
+### VirusTotal
+
+Only SHA-256 hashes are sent to VirusTotal; files are never uploaded, so a
+file VirusTotal has not seen is reported as "hash not known". The free public
+API allows 4 lookups per minute and 500 per day and is not licensed for
+commercial products, which is why lookups are limited to named files and to
+local detections rather than every scanned file.
 
 ## Adding signatures
 
